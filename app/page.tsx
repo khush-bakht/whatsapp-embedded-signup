@@ -42,7 +42,7 @@ export default function Home() {
   const [signupCode, setSignupCode] = useState("");
 
   useEffect(() => {
-    const appId = process.env.NEXT_PUBLIC_META_APP_ID;
+    const appId = process.env.META_APP_ID;
 
     if (!appId) {
       setStatus("Meta App ID is missing from .env.local");
@@ -106,7 +106,7 @@ export default function Home() {
   }, []);
 
   const connectWhatsApp = () => {
-    const configId = process.env.NEXT_PUBLIC_META_CONFIG_ID;
+    const configId = process.env.META_CONFIG_ID;
 
     if (!window.FB || !sdkReady) {
       setStatus("Meta SDK is not ready yet. Please wait.");
