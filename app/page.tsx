@@ -1,38 +1,186 @@
 
 "use client";
 
+import { useEffect, useState } from "react";
+
+type FacebookResponse = {
+  authResponse?: {
+    code?: string;
+  };
+  status?: string;
+};
+
+type FacebookSDK = {
+  init: (options: {
+    appId: string;
+    cookie: boolean;
+    xfbml: boolean;
+    version: string;
+  }) => void;
+  login: (
+    callback: (response: FacebookResponse) => void,
+    options: {
+      config_id: string;
+      response_type: "code";
+      override_default_response_type: boolean;
+      extras: {
+        setup: Record<string, never>;
+      };
+    }
+  ) => void;
+};
+
+declare global {
+  interface Window {
+    FB?: FacebookSDK;
+  }
+}
+
 export default function Home() {
+  const [sdkReady, setSdkReady] = useState(false);
+  const [status, setStatus] = useState("Loading Meta SDK...");
+  const [signupCode, setSignupCode] = useState("");
+
+  useEffect(() => {
+    const appId = process.env.NEXT_PUBLIC_META_APP_ID;
+
+    if (!appId) {
+      setStatus("Meta App ID is missing from .env.local");
+      return;
+    }
+
+    const initializeSDK = () => {
+      if (!window.FB) {
+        setStatus("Meta SDK could not initialize.");
+        return;
+      }
+
+      window.FB.init({
+        appId,
+        cookie: true,
+        xfbml: true,
+        version: "v27.0",
+      });
+
+      setSdkReady(true);
+      setStatus("Meta SDK loaded successfully.");
+    };
+
+    if (window.FB) {
+      initializeSDK();
+      return;
+    }
+
+    const existingScript = document.getElementById(
+      "facebook-jssdk"
+    ) as HTMLScriptElement | null;
+
+    if (existingScript) {
+      existingScript.addEventListener("load", initializeSDK);
+      existingScript.addEventListener("error", () => {
+        setStatus("Could not load Meta SDK.");
+      });
+
+      return () => {
+        existingScript.removeEventListener("load", initializeSDK);
+      };
+    }
+
+    const script = document.createElement("script");
+    script.id = "facebook-jssdk";
+    script.src = "https://connect.facebook.net/en_US/sdk.js";
+    script.async = true;
+    script.defer = true;
+    script.crossOrigin = "anonymous";
+    script.onload = initializeSDK;
+    script.onerror = () => {
+      setStatus("Could not load Meta SDK.");
+    };
+
+    document.body.appendChild(script);
+
+    return () => {
+      script.onload = null;
+      script.onerror = null;
+    };
+  }, []);
+
+  const connectWhatsApp = () => {
+    const configId = process.env.NEXT_PUBLIC_META_CONFIG_ID;
+
+    if (!window.FB || !sdkReady) {
+      setStatus("Meta SDK is not ready yet. Please wait.");
+      return;
+    }
+
+    if (!configId) {
+      setStatus("Meta Configuration ID is missing.");
+      return;
+    }
+
+    setSignupCode("");
+    setStatus("Opening WhatsApp signup...");
+
+    window.FB.login(
+      (response) => {
+        if (response.authResponse?.code) {
+          setSignupCode(response.authResponse.code);
+          setStatus(
+            "Authorization code received successfully. Next, we will send it to n8n."
+          );
+        } else {
+          setStatus(
+            "Signup was cancelled or no authorization code was returned."
+          );
+        }
+      },
+      {
+        config_id: configId,
+        response_type: "code",
+        override_default_response_type: true,
+        extras: {
+          setup: {},
+        },
+      }
+    );
+  };
+
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gray-100 p-6">
+    <main
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "24px",
+        fontFamily: "Arial, sans-serif",
+        textAlign: "center",
+      }}
+    >
+      <h1>WhatsApp Integration</h1>
 
-      <div className="bg-white rounded-2xl shadow-lg p-10 max-w-md w-full text-center">
+      <p>Connect your WhatsApp Business account.</p>
 
-        <div className="text-5xl mb-5">
-          💬
-        </div>
+      <p style={{ marginTop: "20px" }}>{status}</p>
 
-        <h1 className="text-2xl font-bold text-gray-900 mb-3">
-          WhatsApp Integration
-        </h1>
-
-        <p className="text-gray-500 mb-8">
-          Connect your WhatsApp Business account
-          to your chatbot.
-        </p>
-
-        <button
-          className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-4 rounded-xl transition"
-          onClick={() => alert("WhatsApp signup will be connected in the next step!")}
-        >
-          Connect WhatsApp
-        </button>
-
-        <p className="text-xs text-gray-400 mt-6">
-          Secure connection powered by Meta
-        </p>
-
-      </div>
-
+      <button
+        type="button"
+        onClick={connectWhatsApp}
+        disabled={!sdkReady}
+        style={{
+          marginTop: "24px",
+          padding: "14px 28px",
+          borderRadius: "8px",
+          border: "none",
+          backgroundColor: sdkReady ? "#1877F2" : "#999",
+          color: "white",
+          fontSize: "16px",
+          cursor: sdkReady ? "pointer" : "not-allowed",
+        }}
+      >
+        Connect WhatsApp
+      </button>
     </main>
   );
 }
